@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HygièneNet</title>
+<meta name="claude:search" content="HygièneNet est une application mobile d’autocontrôle HACCP pour petites unités agroalimentaires. On y remplit des fiches de réception, de température, de nettoyage et d’hygiène du personnel, on suit les non-conformités et on copie un rapport pour un inspecteur. Style carnet de cuisine propre, en français.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f0;--card:#fff;--ink:#14302b;--mut:#5b6f6a;--line:#d3ded9;--ac:#0e7c66;--acink:#fff;--ok:#1f7a3e;--bad:#c2410c;--badbg:#fdeee6;--okbg:#e6f4ea;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c19;--card:#18292580;--ink:#e6f0ec;--mut:#9bb0aa;--line:#2b403b;--ac:#35c2a2;--acink:#08211b;--ok:#5fd085;--bad:#ff8a55;--badbg:#3a2218;--okbg:#17301f}}
+:root[data-theme="dark"]{--bg:#0f1c19;--card:#182925;--ink:#e6f0ec;--mut:#9bb0aa;--line:#2b403b;--ac:#35c2a2;--acink:#08211b;--ok:#5fd085;--bad:#ff8a55;--badbg:#3a2218;--okbg:#17301f}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px 16px 96px}
+h1{font-size:26px;margin:4px 0 2px}h2{font-size:19px;margin:22px 0 8px}p{margin:4px 0}.mut{color:var(--mut);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:8px 0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pill{font-size:13px;font-weight:700;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.ok{background:var(--okbg);color:var(--ok)}.bad{background:var(--badbg);color:var(--bad)}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:14px 16px;min-height:48px;background:var(--ac);color:var(--acink);width:100%;cursor:pointer}
+button.alt{background:transparent;color:var(--ink);border:1.5px solid var(--line)}button.sm{width:auto;min-height:40px;padding:8px 12px;font-size:14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+label{display:block;font-weight:700;margin:12px 0 4px;font-size:15px}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;font:inherit;padding:12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+.chk{display:flex;gap:12px;align-items:center;padding:12px;border:1.5px solid var(--line);border-radius:10px;margin:6px 0;font-weight:500}
+.chk input{width:24px;height:24px;accent-color:var(--ac)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--card);border-top:1px solid var(--line)}
+nav button{background:transparent;color:var(--mut);padding:10px 4px;font-size:15px}nav button.on{background:var(--ac);color:var(--acink)}
+.stat{display:flex;gap:10px}.stat .card{flex:1;margin:8px 0;text-align:center}.stat b{font-size:28px;display:block}
+.warn{border-color:var(--bad)}
+@media print{nav,button{display:none}body{background:#fff;color:#000}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const FICHES={
+ reception:{t:"Réception",d:"Marchandises reçues",f:[["produit","Produit","text"],["fournisseur","Fournisseur","text"],["temp","Température à réception (°C)","number"],["peremption","Date de péremption","date"]],c:["Emballage intact","Étiquetage présent","Produit propre, sans odeur anormale"]},
+ temperature:{t:"Température",d:"Frigo, congélateur, chambre froide",f:[["equip","Équipement","select",["Réfrigérateur (0 à 5 °C)","Congélateur (−18 °C ou moins)","Chambre froide (0 à 5 °C)"]],["temp","Température relevée (°C)","number"]],c:[],auto:1},
+ nettoyage:{t:"Nettoyage",d:"Nettoyage et désinfection",f:[["zone","Zone","select",["Sol","Plan de travail","Équipements","Sanitaires","Zone de stockage"]]],c:["Nettoyé avec détergent","Désinfecté","Rincé à l’eau potable","Matériel rangé et sec"]},
+ hygiene:{t:"Hygiène du personnel",d:"Contrôle avant le travail",f:[["personne","Nom de la personne","text"]],c:["Mains lavées","Tenue propre","Cheveux couverts","Sans bijoux","Aucun signe de maladie"]}
+};
+let DB={recs:[]},mem=null,tab="home",cur=null;
+function load(){try{const s=localStorage.getItem("hygienenet");if(s)DB=JSON.parse(s)}catch(e){if(mem)DB=mem}}
+function save(){mem=DB;try{localStorage.setItem("hygienenet",JSON.stringify(DB))}catch(e){}}
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const fmt=r=>{const d=new Date(r.ts);return d.toLocaleDateString("fr-FR")+" "+d.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})};
+function go(t){tab=t;cur=null;render()}
+function nav(){document.getElementById("nav").innerHTML=[["home","Accueil"],["new","Contrôler"],["log","Registre"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="go('${k}')">${l}</button>`).join("")}
+function render(){nav();const a=document.getElementById("app");a.innerHTML=tab==="home"?home():tab==="new"?(cur?form():pick()):log();window.scrollTo(0,0)}
+function home(){
+ const td=DB.recs.filter(r=>r.day===today()),open=DB.recs.filter(r=>!r.ok&&!r.closed);
+ const lim=new Date();lim.setDate(lim.getDate()+3);const L=lim.toISOString().slice(0,10);
+ const per=DB.recs.filter(r=>r.type==="reception"&&r.data.peremption&&r.data.peremption<=L&&!r.done);
+ let h=`<h1>HygièneNet</h1><p class="mut">Autocontrôle HACCP · ${new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}</p>
+ <div class="stat"><div class="card"><b>${td.length}</b><span class="mut">contrôles aujourd’hui</span></div><div class="card ${open.length?"warn":""}"><b>${open.length}</b><span class="mut">non-conformités ouvertes</span></div></div><h2>Fiches du jour</h2>`;
+ for(const k in FICHES){const n=td.filter(r=>r.type===k).length;h+=`<div class="card row"><div><b>${FICHES[k].t}</b><p class="mut">${FICHES[k].d}</p></div><span class="pill ${n?"ok":"bad"}">${n?n+" faite"+(n>1?"s":""):"À faire"}</span></div>`}
+ if(per.length){h+=`<h2>Péremptions proches</h2>`+per.map(r=>`<div class="card warn row"><div><b>${esc(r.data.produit||"Produit")}</b><p class="mut">Péremption : ${new Date(r.data.peremption).toLocaleDateString("fr-FR")}${r.data.peremption<today()?" (dépassée)":""}</p></div><button class="sm alt" onclick="done('${r.id}')">Retiré</button></div>`).join("")}
+ if(open.length){h+=`<h2>À corriger</h2>`+open.map(r=>ncCard(r)).join("")}
+ return h+`<button style="margin-top:18px" onclick="go('new')">Nouveau contrôle</button>`}
+function ncCard(r){return `<div class="card warn"><div class="row"><b>${FICHES[r.type].t}</b><span class="mut">${fmt(r)}</span></div><p class="mut">Action : ${esc(r.action)}</p><button class="sm alt" style="margin-top:8px" onclick="close_('${r.id}')">Marquer comme corrigé</button></div>`}
+function pick(){return `<h1>Nouveau contrôle</h1><p class="mut">Choisis une fiche.</p>`+Object.keys(FICHES).map(k=>`<div class="card"><b>${FICHES[k].t}</b><p class="mut">${FICHES[k].d}</p><button style="margin-top:8px" onclick="open_('${k}')">Remplir</button></div>`).join("")}
+function open_(k){cur=k;render()}
+function form(){const F=FICHES[cur];
+ let h=`<h1>${F.t}</h1><p class="mut">${F.d}</p>`;
+ F.f.forEach(([n,l,t,o])=>{h+=`<label for="f_${n}">${l}</label>`+(t==="select"?`<select id="f_${n}" onchange="chk()">${o.map(x=>`<option>${esc(x)}</option>`).join("")}</select>`:`<input id="f_${n}" type="${t}" ${t==="number"?'step="0.1" inputmode="decimal"':""} oninput="chk()">`)});
+ if(F.c.length)h+=`<label>Points à vérifier (coche ce qui est conforme)</label>`+F.c.map((x,i)=>`<label class="chk"><input type="checkbox" id="c_${i}" onchange="chk()">${x}</label>`).join("");
+ h+=`<div id="res" class="card"></div><div id="act" style="display:none"><label for="action">Action corrective (obligatoire)</label><textarea id="action" rows="3" placeholder="Ex. produit refusé, frigo réglé, zone nettoyée à nouveau"></textarea></div>
+ <button style="margin-top:12px" onclick="send()">Enregistrer</button><button class="alt" style="margin-top:8px" onclick="go('new')">Annuler</button>`;
+ setTimeout(chk,0);return h}
+function status(){const F=FICHES[cur];let bad=[];
+ F.c.forEach((x,i)=>{if(!document.getElementById("c_"+i).checked)bad.push(x)});
+ if(F.auto){const e=document.getElementById("f_equip").value,v=parseFloat(document.getElementById("f_temp").value);
+  if(isNaN(v))bad.push("Température non saisie");else if(e.startsWith("Congélateur")?v>-18:(v<0||v>5))bad.push("Température hors limite")}
+ return bad}
+function chk(){const b=status(),r=document.getElementById("res");if(!r)return;
+ r.innerHTML=b.length?`<span class="pill bad">Non conforme</span><p class="mut">${b.map(esc).join(" · ")}</p>`:`<span class="pill ok">Conforme</span>`;
+ document.getElementById("act").style.display=b.length?"block":"none"}
+function send(){const F=FICHES[cur],b=status(),data={};
+ F.f.forEach(([n])=>data[n]=document.getElementById("f_"+n).value);
+ const act=document.getElementById("action").value.trim();
+ if(b.length&&!act){document.getElementById("action").focus();document.getElementById("action").style.borderColor="var(--bad)";return}
+ DB.recs.unshift({id:"r"+Date.now(),ts:Date.now(),day:today(),type:cur,data,ok:!b.length,why:b,action:b.length?act:""});
+ save();go("home")}
+function close_(id){const r=DB.recs.find(x=>x.id===id);if(r){r.closed=true;save();render()}}
+function done(id){const r=DB.recs.find(x=>x.id===id);if(r){r.done=true;save();render()}}
+function log(){
+ let h=`<h1>Registre</h1><p class="mut">${DB.recs.length} contrôle(s) enregistré(s)</p><button class="alt" onclick="copyRep()" id="cp">Copier le rapport</button><button class="alt" style="margin-top:8px" onclick="demo()">Charger des exemples</button>${DB.recs.some(r=>r.ex)?`<button class="alt" style="margin-top:8px" onclick="clearDemo()">Effacer les exemples</button>`:""}`;
+ if(!DB.recs.length)return h+`<div class="card"><p>Aucun contrôle pour l’instant. Remplis ta première fiche dans l’onglet Contrôler.</p></div>`;
+ return h+DB.recs.map(r=>{const d=Object.values(r.data).filter(Boolean).map(esc).join(" · ");
+  return `<div class="card"><div class="row"><b>${FICHES[r.type].t}${r.ex?" (EXEMPLE)":""}</b><span class="pill ${r.ok?"ok":"bad"}">${r.ok?"Conforme":r.closed?"Corrigé":"Non conforme"}</span></div><p class="mut">${fmt(r)}</p>${d?`<p>${d}</p>`:""}${r.ok?"":`<p class="mut">Problème : ${r.why.map(esc).join(", ")}<br>Action : ${esc(r.action)}</p>`}</div>`}).join("")}
+function demo(){
+ DB.recs=DB.recs.filter(r=>!r.ex);
+ const n=Date.now(),dd=k=>{const d=new Date();d.setDate(d.getDate()+k);return d.toISOString().slice(0,10)};
+ const mk=(i,type,data,ok,why,action)=>({id:"ex"+i,ts:n-i*3600000,day:today(),type,data,ok,why,action,ex:true});
+ DB.recs.unshift(
+  mk(1,"reception",{produit:"Lait pasteurisé (exemple)",fournisseur:"Laiterie Exemple",temp:"4",peremption:dd(10)},true,[],""),
+  mk(2,"reception",{produit:"Yaourt nature (exemple)",fournisseur:"Laiterie Exemple",temp:"5",peremption:dd(2)},true,[],""),
+  mk(3,"temperature",{equip:"Réfrigérateur (0 à 5 °C)",temp:"3"},true,[],""),
+  mk(4,"temperature",{equip:"Congélateur (−18 °C ou moins)",temp:"-12"},false,["Température hors limite"],"Porte mal fermée : refermée, température recontrôlée dans 2 h"),
+  mk(5,"nettoyage",{zone:"Plan de travail"},true,[],""),
+  mk(6,"hygiene",{personne:"Aminata (exemple)"},true,[],"")
+ );
+ save();go("home")}
+function clearDemo(){DB.recs=DB.recs.filter(r=>!r.ex);save();render()}
+function copyRep(){
+ const t="RAPPORT D’AUTOCONTRÔLE HYGIÈNENET\n\n"+DB.recs.map(r=>`${fmt(r)} | ${FICHES[r.type].t} | ${r.ok?"Conforme":"Non conforme"}${Object.values(r.data).filter(Boolean).length?" | "+Object.values(r.data).filter(Boolean).join(", "):""}${r.ok?"":" | Action : "+r.action}`).join("\n");
+ const b=document.getElementById("cp");
+ try{navigator.clipboard.writeText(t).then(()=>b.textContent="Rapport copié",()=>b.textContent="Copie impossible")}catch(e){b.textContent="Copie impossible"}}
+load();render();
+</script>
+</body>
+</html>
